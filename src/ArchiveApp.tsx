@@ -16,6 +16,7 @@ import {
   LogOut,
 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
+import ThemeToggle, { type Theme } from "./ThemeToggle";
 import {
   createCategory,
   deleteCategory as deleteCategoryFromDatabase,
@@ -37,9 +38,13 @@ import "./App.css";
 function ArchiveApp({
   user,
   onSignOut,
+  theme,
+  onToggleTheme,
 }: {
   user: User;
   onSignOut: () => Promise<void>;
+  theme: Theme;
+  onToggleTheme: () => void;
 }) {
   const [resources, setResources] = useState<ArchiveResource[]>([]);
   const [categories, setCategories] = useState<ArchiveCategory[]>([]);
@@ -112,11 +117,11 @@ function ArchiveApp({
     }
   }, [image, imageFile]);
 
-  const resetForm = () => {
+  const resetForm = (defaultCategory = categories[0]?.name || "") => {
     setTitle("");
     setDescription("");
     setUrl("");
-    setCategory(categories[0]?.name || "");
+    setCategory(defaultCategory);
     setType("LINK");
     setImage("");
     setImageFile(null);
@@ -125,7 +130,12 @@ function ArchiveApp({
   };
 
   const openAddModal = () => {
-    resetForm();
+    const defaultCategory =
+      !showFavorites &&
+      categories.some((item) => item.name === selectedCategory)
+        ? selectedCategory
+        : categories[0]?.name || "";
+    resetForm(defaultCategory);
     setShowModal(true);
   };
 
@@ -407,6 +417,11 @@ function ArchiveApp({
   if (isLoading) {
     return (
       <div className="auth-page">
+        <ThemeToggle
+          theme={theme}
+          onToggle={onToggleTheme}
+          className="auth-theme-toggle"
+        />
         <div className="auth-loading" role="status">
           계정 자료를 불러오고 있습니다.
         </div>
@@ -417,6 +432,11 @@ function ArchiveApp({
   if (loadError) {
     return (
       <div className="auth-page">
+        <ThemeToggle
+          theme={theme}
+          onToggle={onToggleTheme}
+          className="auth-theme-toggle"
+        />
         <section className="auth-card">
           <div className="auth-brand">
             <div className="logo-icon">M</div>
@@ -532,10 +552,13 @@ function ArchiveApp({
       <main className="main-content">
         <header className="topbar">
           <div className="breadcrumb">내 자료 보관함</div>
-          <button className="add-button" onClick={openAddModal}>
-            <Plus size={18} />
-            자료 추가
-          </button>
+          <div className="topbar-actions">
+            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+            <button className="add-button" onClick={openAddModal}>
+              <Plus size={18} />
+              자료 추가
+            </button>
+          </div>
         </header>
 
         <section className="content-area">

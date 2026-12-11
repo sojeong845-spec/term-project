@@ -1,10 +1,19 @@
 import { useState, type FormEvent } from "react";
 import { LogIn, UserPlus } from "lucide-react";
 import { supabase } from "./lib/supabase";
+import ThemeToggle, { type Theme } from "./ThemeToggle";
 
 type AuthMode = "login" | "signup";
 
-function AuthPage({ initialError }: { initialError: string | null }) {
+function AuthPage({
+  initialError,
+  theme,
+  onToggleTheme,
+}: {
+  initialError: string | null;
+  theme: Theme;
+  onToggleTheme: () => void;
+}) {
   const [mode, setMode] = useState<AuthMode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -57,6 +66,11 @@ function AuthPage({ initialError }: { initialError: string | null }) {
 
   return (
     <main className="auth-page">
+      <ThemeToggle
+        theme={theme}
+        onToggle={onToggleTheme}
+        className="auth-theme-toggle"
+      />
       <section className="auth-card">
         <div className="auth-brand">
           <div className="logo-icon">M</div>
