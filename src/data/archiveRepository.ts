@@ -14,12 +14,14 @@ export interface ArchiveCategory {
 export interface ArchiveResource extends Resource {
   categoryId: string;
   createdAt: string;
+  deletedAt: string | null;
   imagePath: string | null;
 }
 
 export interface ArchiveSnapshot {
   categories: ArchiveCategory[];
   resources: ArchiveResource[];
+  trashResources: ArchiveResource[];
   migrationStatus: MigrationStatus;
   imageWarnings: string[];
 }
@@ -60,6 +62,8 @@ const MIGRATION_LOCK_KEY = "moamoa-local-migration-lock-v1";
 const IMAGE_BUCKET = "resource-images";
 const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 const SIGNED_URL_SECONDS = 60 * 60;
+export const TRASH_RETENTION_DAYS = 7;
+const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 const DEFAULT_CATEGORIES = [
   "팀플 자료",
   "개별자료",
@@ -373,6 +377,7 @@ async function signImagePaths(paths: string[]) {
 
 export async function loadArchive(userId: string): Promise<ArchiveSnapshot> {
   const client = getClient();
+  const cleanupWarnings = await purgeExpiredTrash(userId);
   let categoryRows = await fetchCategories(userId);
 
   if (categoryRows.length === 0) {
@@ -383,13 +388,29 @@ export async function loadArchive(userId: string): Promise<ArchiveSnapshot> {
     categoryRows = await fetchCategories(userId);
   }
 
-  const { data: resourceRows, error } = await client
-    .from("resources")
-    .select("*")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false });
-  throwIfError(error);
-  const rows = requireData(resourceRows, "자료 목록을 불러오지 못했습니다.");
+  const trashCutoff = new Date(Date.now() - TRASH_RETENTION_MS).toISOString();
+  const [activeResult, trashResult] = await Promise.all([
+    client
+      .from("resources")
+      .select("*")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false }),
+    client
+      .from("resources")
+      .select("*")
+      .eq("user_id", userId)
+      .not("deleted_at", "is", null)
+      .gte("deleted_at", trashCutoff)
+      .order("deleted_at", { ascending: false }),
+  ]);
+  throwIfError(activeResult.error);
+  throwIfError(trashResult.error);
+  const rows = requireData(activeResult.data, "자료 목록을 불러오지 못했습니다.");
+  const trashRows = requireData(
+    trashResult.data,
+    "휴지통 자료를 불러오지 못했습니다."
+  );
   if (categoryRows.length === 0) {
     throw new Error("카테고리를 준비하지 못했습니다. 다시 시도해 주세요.");
   }
@@ -397,7 +418,7 @@ export async function loadArchive(userId: string): Promise<ArchiveSnapshot> {
   const categoryById = new Map(
     categoryRows.map((category) => [category.id, category])
   );
-  const missingCategory = rows.find(
+  const missingCategory = [...rows, ...trashRows].find(
     (resource) => !categoryById.has(resource.category_id)
   );
   if (missingCategory) {
@@ -408,7 +429,7 @@ export async function loadArchive(userId: string): Promise<ArchiveSnapshot> {
 
   const imagePaths = [
     ...new Set(
-      rows
+      [...rows, ...trashRows]
         .map((resource) => resource.image_path)
         .filter((path): path is string => Boolean(path))
     ),
@@ -426,7 +447,7 @@ export async function loadArchive(userId: string): Promise<ArchiveSnapshot> {
         originalSource,
         legacySnapshot,
         categoryRows,
-        rows,
+        [...rows, ...trashRows],
         availableStatus
       );
     } catch (error) {
@@ -450,6 +471,23 @@ export async function loadArchive(userId: string): Promise<ArchiveSnapshot> {
       category: categoryById.get(resource.category_id)!.name,
       categoryId: resource.category_id,
       createdAt: resource.created_at,
+      deletedAt: resource.deleted_at,
+      type: resource.type,
+      favorite: resource.favorite,
+      imagePath: resource.image_path,
+      image: resource.image_path
+        ? signedResult.signedUrls.get(resource.image_path)
+        : "",
+    })),
+    trashResources: trashRows.map((resource) => ({
+      id: resource.id,
+      title: resource.title,
+      description: resource.description,
+      url: resource.url,
+      category: categoryById.get(resource.category_id)!.name,
+      categoryId: resource.category_id,
+      createdAt: resource.created_at,
+      deletedAt: resource.deleted_at,
       type: resource.type,
       favorite: resource.favorite,
       imagePath: resource.image_path,
@@ -458,7 +496,7 @@ export async function loadArchive(userId: string): Promise<ArchiveSnapshot> {
         : "",
     })),
     migrationStatus,
-    imageWarnings: signedResult.warnings,
+    imageWarnings: [...cleanupWarnings, ...signedResult.warnings],
   };
 }
 
@@ -670,6 +708,7 @@ export async function saveResource(
         category: category.name,
         categoryId: data.category_id,
         createdAt: data.created_at,
+        deletedAt: data.deleted_at,
         type: data.type,
         favorite: data.favorite,
         imagePath: data.image_path,
@@ -717,22 +756,85 @@ export async function toggleResourceFavorite(
 export async function deleteResource(
   userId: string,
   id: string
+): Promise<string> {
+  const deletedAt = new Date().toISOString();
+  const { data, error } = await getClient()
+    .from("resources")
+    .update({
+      deleted_at: deletedAt,
+      updated_at: deletedAt,
+    })
+    .eq("id", id)
+    .eq("user_id", userId)
+    .is("deleted_at", null)
+    .select("id")
+    .single();
+  throwIfError(error);
+  requireData(data, "휴지통으로 옮길 자료를 찾지 못했습니다.");
+  return deletedAt;
+}
+
+export async function restoreResource(
+  userId: string,
+  id: string
+): Promise<void> {
+  const cutoff = new Date(Date.now() - TRASH_RETENTION_MS).toISOString();
+  const { data, error } = await getClient()
+    .from("resources")
+    .update({ deleted_at: null, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("user_id", userId)
+    .not("deleted_at", "is", null)
+    .gte("deleted_at", cutoff)
+    .select("id")
+    .single();
+  throwIfError(error);
+  requireData(data, "복구할 자료가 없거나 보관 기간이 지났습니다.");
+}
+
+export async function permanentlyDeleteResource(
+  userId: string,
+  id: string
 ): Promise<string | null> {
   const { data, error } = await getClient()
     .from("resources")
     .delete()
     .eq("id", id)
     .eq("user_id", userId)
+    .not("deleted_at", "is", null)
     .select("image_path")
     .single();
   throwIfError(error);
-  const deletedResource = requireData(data, "삭제할 자료를 찾지 못했습니다.");
+  const deletedResource = requireData(data, "영구 삭제할 자료를 찾지 못했습니다.");
 
   if (!deletedResource.image_path) return null;
   const cleanupError = await removeImage(deletedResource.image_path);
   return cleanupError
-    ? `자료는 삭제했지만 Storage 이미지 정리에 실패했습니다: ${cleanupError}`
+    ? `자료는 영구 삭제했지만 Storage 이미지 정리에 실패했습니다: ${cleanupError}`
     : null;
+}
+
+async function purgeExpiredTrash(userId: string): Promise<string[]> {
+  const cutoff = new Date(Date.now() - TRASH_RETENTION_MS).toISOString();
+  const { data, error } = await getClient()
+    .from("resources")
+    .select("id")
+    .eq("user_id", userId)
+    .not("deleted_at", "is", null)
+    .lt("deleted_at", cutoff);
+  throwIfError(error);
+  const expiredResources = requireData(
+    data,
+    "보관 기간이 지난 자료를 확인하지 못했습니다."
+  );
+  const warnings: string[] = [];
+
+  for (const resource of expiredResources) {
+    const warning = await permanentlyDeleteResource(userId, resource.id);
+    if (warning) warnings.push(warning);
+  }
+
+  return warnings;
 }
 
 function parseImageDataUrl(value: string): Blob {

@@ -454,6 +454,13 @@ button {
   overflow-wrap: anywhere;
 }
 
+.card-content .trash-expiry {
+  margin-top: 8px;
+  color: #a37452;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .resource-link {
   display: inline-flex;
   align-items: center;
@@ -1508,6 +1515,10 @@ button {
 :root[data-theme="dark"] .auth-brand,
 :root[data-theme="dark"] .auth-card h1 {
   color: #e4e9e2;
+}
+
+:root[data-theme="dark"] .card-content .trash-expiry {
+  color: #d7ad8a;
 }
 
 :root[data-theme="dark"] .search-area,

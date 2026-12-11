@@ -14,6 +14,7 @@ import {
   Folder,
   LayoutGrid,
   LogOut,
+  RotateCcw,
 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import ThemeToggle, { type Theme } from "./ThemeToggle";
@@ -24,13 +25,16 @@ import {
   inspectLegacyMigration,
   loadArchive,
   migrateLegacyData,
+  permanentlyDeleteResource,
   renameCategory,
+  restoreResource,
   saveResource,
   toggleResourceFavorite,
   type ArchiveCategory,
   type ArchiveResource,
   type MigrationProgress,
   type MigrationStatus,
+  TRASH_RETENTION_DAYS,
 } from "./data/archiveRepository";
 import type { Resource } from "./types";
 import "./App.css";
@@ -49,6 +53,7 @@ function ArchiveApp({
   onToggleTheme: () => void;
 }) {
   const [resources, setResources] = useState<ArchiveResource[]>([]);
+  const [trashResources, setTrashResources] = useState<ArchiveResource[]>([]);
   const [categories, setCategories] = useState<ArchiveCategory[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -71,6 +76,7 @@ function ArchiveApp({
     "auto"
   );
   const [showFavorites, setShowFavorites] = useState(false);
+  const [showTrash, setShowTrash] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -91,6 +97,7 @@ function ArchiveApp({
       const snapshot = await loadArchive(user.id);
       setCategories(snapshot.categories);
       setResources(snapshot.resources);
+      setTrashResources(snapshot.trashResources);
       setMigrationStatus(snapshot.migrationStatus);
       setImageWarnings(snapshot.imageWarnings);
     } catch (error) {
@@ -233,16 +240,78 @@ function ArchiveApp({
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm("정말 삭제하시겠습니까?")) return;
+    if (
+      !window.confirm(
+        `자료를 휴지통으로 이동할까요? ${TRASH_RETENTION_DAYS}일 후 자동으로 영구 삭제됩니다.`
+      )
+    ) {
+      return;
+    }
     setActionError("");
     setActionNotice("");
     try {
-      const warning = await deleteResource(user.id, id);
+      const resource = resources.find((item) => item.id === id);
+      const deletedAt = await deleteResource(user.id, id);
       setResources((prev) => prev.filter((item) => item.id !== id));
-      if (warning) setActionError(warning);
+      if (resource) {
+        setTrashResources((prev) => [
+          { ...resource, deletedAt },
+          ...prev.filter((item) => item.id !== id),
+        ]);
+      }
+      setActionNotice("자료를 휴지통으로 이동했습니다.");
     } catch (error) {
       setActionError(
         error instanceof Error ? error.message : "자료를 삭제하지 못했습니다."
+      );
+    }
+  };
+
+  const handleRestore = async (resource: ArchiveResource) => {
+    setActionError("");
+    setActionNotice("");
+    try {
+      await restoreResource(user.id, resource.id);
+      setTrashResources((prev) =>
+        prev.filter((item) => item.id !== resource.id)
+      );
+      setResources((prev) => [
+        { ...resource, deletedAt: null },
+        ...prev.filter((item) => item.id !== resource.id),
+      ]);
+      setActionNotice(`"${resource.title}" 자료를 복구했습니다.`);
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : "자료를 복구하지 못했습니다."
+      );
+    }
+  };
+
+  const handlePermanentDelete = async (resource: ArchiveResource) => {
+    if (
+      !window.confirm(
+        `"${resource.title}" 자료를 영구 삭제할까요? 이 작업은 되돌릴 수 없습니다.`
+      )
+    ) {
+      return;
+    }
+    setActionError("");
+    setActionNotice("");
+    try {
+      const warning = await permanentlyDeleteResource(user.id, resource.id);
+      setTrashResources((prev) =>
+        prev.filter((item) => item.id !== resource.id)
+      );
+      if (warning) {
+        setActionError(warning);
+      } else {
+        setActionNotice(`"${resource.title}" 자료를 영구 삭제했습니다.`);
+      }
+    } catch (error) {
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "자료를 영구 삭제하지 못했습니다."
       );
     }
   };
@@ -323,6 +392,13 @@ function ArchiveApp({
             : item
         )
       );
+      setTrashResources((prev) =>
+        prev.map((item) =>
+          item.categoryId === target.id
+            ? { ...item, category: updated.name }
+            : item
+        )
+      );
       if (selectedCategory === target.name) setSelectedCategory(updated.name);
       if (category === target.name) setCategory(updated.name);
     } catch (error) {
@@ -333,7 +409,9 @@ function ArchiveApp({
   };
 
   const handleDeleteCategory = async (target: ArchiveCategory) => {
-    const hasResources = resources.some((item) => item.categoryId === target.id);
+    const hasResources = [...resources, ...trashResources].some(
+      (item) => item.categoryId === target.id
+    );
     const fallback = categories.find((item) => item.id !== target.id);
     const message = hasResources
       ? `"${target.name}" 카테고리를 삭제할까요?\n해당 자료는 '${fallback?.name || "기본 카테고리"}'로 이동합니다.`
@@ -363,6 +441,17 @@ function ArchiveApp({
                 category: fallbackCategory.name,
               }
             : item
+        )
+      );
+      setTrashResources((prev) =>
+        prev.map((item) =>
+            item.categoryId === target.id && fallbackCategory
+              ? {
+                  ...item,
+                  categoryId: fallbackCategory.id,
+                  category: fallbackCategory.name,
+                }
+              : item
         )
       );
       if (selectedCategory === target.name) setSelectedCategory("전체");
@@ -399,7 +488,8 @@ function ArchiveApp({
     }
   };
 
-  const filteredResources = resources.filter((resource) => {
+  const visibleResources = showTrash ? trashResources : resources;
+  const filteredResources = visibleResources.filter((resource) => {
     const matchesCategory =
       selectedCategory === "전체" ||
       resource.category === selectedCategory;
@@ -504,9 +594,12 @@ function ArchiveApp({
           <p className="sidebar-label">WORKSPACE</p>
 
           <button
-            className={`sidebar-menu ${!showFavorites ? "active" : ""}`}
+            className={`sidebar-menu ${
+              !showFavorites && !showTrash ? "active" : ""
+            }`}
             onClick={() => {
               setShowFavorites(false);
+              setShowTrash(false);
               setSelectedCategory("전체");
             }}
           >
@@ -516,11 +609,29 @@ function ArchiveApp({
           </button>
 
           <button
-            className={`sidebar-menu ${showFavorites ? "active" : ""}`}
-            onClick={() => setShowFavorites(true)}
+            className={`sidebar-menu ${
+              showFavorites && !showTrash ? "active" : ""
+            }`}
+            onClick={() => {
+              setShowFavorites(true);
+              setShowTrash(false);
+            }}
           >
             <Heart size={18} />
             <span>즐겨찾기</span>
+          </button>
+
+          <button
+            className={`sidebar-menu ${showTrash ? "active" : ""}`}
+            onClick={() => {
+              setShowFavorites(false);
+              setShowTrash(true);
+              setSelectedCategory("전체");
+            }}
+          >
+            <Trash2 size={18} />
+            <span className="sidebar-menu-label">휴지통</span>
+            <span className="category-count">{trashResources.length}</span>
           </button>
         </div>
 
@@ -540,17 +651,22 @@ function ArchiveApp({
               <div className="category-row" key={item.id}>
                 <button
                   className={`sidebar-menu category-select ${
-                    selectedCategory === item.name && !showFavorites
+                    selectedCategory === item.name &&
+                    !showFavorites &&
+                    !showTrash
                       ? "active"
                       : ""
                   }`}
                   onClick={() => {
                     setSelectedCategory(item.name);
                     setShowFavorites(false);
+                    setShowTrash(false);
                   }}
                 >
                   <Folder size={17} />
-                  <span className="sidebar-menu-label">{item.name}</span>
+                  <span className="sidebar-menu-label" translate="no">
+                    {item.name}
+                  </span>
                   <span className="category-count">
                     {categoryResourceCounts.get(item.id) || 0}
                   </span>
@@ -608,10 +724,12 @@ function ArchiveApp({
               </select>
             </label>
             <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-            <button className="add-button" onClick={openAddModal}>
-              <Plus size={18} />
-              자료 추가
-            </button>
+            {!showTrash && (
+              <button className="add-button" onClick={openAddModal}>
+                <Plus size={18} />
+                자료 추가
+              </button>
+            )}
           </div>
         </header>
 
@@ -620,14 +738,18 @@ function ArchiveApp({
             <div>
               <p className="eyebrow">MY ARCHIVE</p>
               <h1>
-                {showFavorites
-                  ? "즐겨찾기"
-                  : selectedCategory === "전체"
-                    ? "내 자료 모아보기"
-                    : selectedCategory}
+                {showTrash
+                  ? "휴지통"
+                  : showFavorites
+                    ? "즐겨찾기"
+                    : selectedCategory === "전체"
+                      ? "내 자료 모아보기"
+                      : <span translate="no">{selectedCategory}</span>}
               </h1>
               <p className="page-description">
-                흩어진 정보를 모아, 필요할 때 쉽게 찾아보세요.
+                {showTrash
+                  ? `삭제한 자료는 ${TRASH_RETENTION_DAYS}일 동안 보관됩니다.`
+                  : "흩어진 정보를 모아, 필요할 때 쉽게 찾아보세요."}
               </p>
             </div>
           </div>
@@ -644,7 +766,8 @@ function ArchiveApp({
           )}
           {imageWarnings.length > 0 && (
             <div className="archive-alert archive-alert-warning" role="alert">
-              일부 이미지 주소를 만들지 못했습니다: {imageWarnings.join(" ")}
+              이미지 또는 휴지통 정리 중 문제가 발생했습니다:{" "}
+              {imageWarnings.join(" ")}
             </div>
           )}
 
@@ -702,7 +825,11 @@ function ArchiveApp({
             <Search size={19} />
             <input
               type="text"
-              placeholder="자료 제목이나 내용을 검색하세요."
+              placeholder={
+                showTrash
+                  ? "휴지통 자료를 검색하세요."
+                  : "자료 제목이나 내용을 검색하세요."
+              }
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
@@ -710,7 +837,9 @@ function ArchiveApp({
 
           <div className="resource-list-controls">
             <div className="resource-count">
-              총 {filteredResources.length}개의 자료
+              {showTrash
+                ? `휴지통 ${filteredResources.length}개`
+                : `총 ${filteredResources.length}개의 자료`}
             </div>
             <label className="sort-control">
               <span>정렬</span>
@@ -742,12 +871,18 @@ function ArchiveApp({
               <div className="empty-icon">
                 <Folder size={30} />
               </div>
-              <h3>아직 자료가 없어요.</h3>
-              <p>새로운 자료를 추가해 보세요!</p>
-              <button className="add-button" onClick={openAddModal}>
-                <Plus size={17} />
-                자료 추가하기
-              </button>
+              <h3>{showTrash ? "휴지통이 비어 있어요." : "아직 자료가 없어요."}</h3>
+              <p>
+                {showTrash
+                  ? "삭제한 자료는 7일 동안 이곳에 보관됩니다."
+                  : "새로운 자료를 추가해 보세요!"}
+              </p>
+              {!showTrash && (
+                <button className="add-button" onClick={openAddModal}>
+                  <Plus size={17} />
+                  자료 추가하기
+                </button>
+              )}
             </div>
           ) : (
             <div className="resource-grid">
@@ -771,26 +906,42 @@ function ArchiveApp({
                           : "IDEA"}
                     </span>
 
-                    <button
-                      className={`favorite-button ${
-                        resource.favorite ? "favorited" : ""
-                      }`}
-                      onClick={() => void toggleFavorite(resource)}
-                      title="즐겨찾기"
-                    >
-                      <Heart
-                        size={18}
-                        fill={resource.favorite ? "currentColor" : "none"}
-                      />
-                    </button>
+                    {!showTrash && (
+                      <button
+                        className={`favorite-button ${
+                          resource.favorite ? "favorited" : ""
+                        }`}
+                        onClick={() => void toggleFavorite(resource)}
+                        title="즐겨찾기"
+                      >
+                        <Heart
+                          size={18}
+                          fill={resource.favorite ? "currentColor" : "none"}
+                        />
+                      </button>
+                    )}
                   </div>
 
                   <div className="card-content">
-                    <span className="card-category">
+                    <span className="card-category" translate="no">
                       {resource.category}
                     </span>
                     <h3>{resource.title}</h3>
                     <p>{resource.description || "설명이 없습니다."}</p>
+                    {showTrash && resource.deletedAt && (
+                      <p className="trash-expiry">
+                        삭제됨{" "}
+                        {new Date(resource.deletedAt).toLocaleDateString(
+                          "ko-KR"
+                        )}
+                        {" · "}
+                        {new Date(
+                          new Date(resource.deletedAt).getTime() +
+                            TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000
+                        ).toLocaleDateString("ko-KR")}
+                        {" 자동 삭제 예정"}
+                      </p>
+                    )}
 
                     {resource.url && (
                       <a
@@ -810,17 +961,35 @@ function ArchiveApp({
                   </div>
 
                   <div className="card-actions">
-                    <button onClick={() => openEditModal(resource)}>
-                      <Pencil size={15} />
-                      수정
-                    </button>
-                    <button
-                      className="delete-action"
-                      onClick={() => handleDelete(resource.id)}
-                    >
-                      <Trash2 size={15} />
-                      삭제
-                    </button>
+                    {showTrash ? (
+                      <>
+                        <button onClick={() => void handleRestore(resource)}>
+                          <RotateCcw size={15} />
+                          복구
+                        </button>
+                        <button
+                          className="delete-action"
+                          onClick={() => void handlePermanentDelete(resource)}
+                        >
+                          <Trash2 size={15} />
+                          영구 삭제
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button onClick={() => openEditModal(resource)}>
+                          <Pencil size={15} />
+                          수정
+                        </button>
+                        <button
+                          className="delete-action"
+                          onClick={() => void handleDelete(resource.id)}
+                        >
+                          <Trash2 size={15} />
+                          삭제
+                        </button>
+                      </>
+                    )}
                   </div>
                 </article>
               ))}
@@ -886,7 +1055,7 @@ function ArchiveApp({
               >
                 {categories
                   .map((item) => (
-                    <option key={item.id} value={item.name}>
+                    <option key={item.id} value={item.name} translate="no">
                       {item.name}
                     </option>
                   ))}
