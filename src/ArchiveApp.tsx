@@ -40,6 +40,7 @@ import type { Resource } from "./types";
 import "./App.css";
 
 type ResourceSortOption = "newest" | "oldest" | "title" | "favorites";
+const RESOURCES_PER_PAGE = 9;
 
 function ArchiveApp({
   user,
@@ -72,6 +73,7 @@ function ArchiveApp({
   const [searchTerm, setSearchTerm] = useState("");
   const [sortOption, setSortOption] =
     useState<ResourceSortOption>("newest");
+  const [currentPage, setCurrentPage] = useState(1);
   const [displayMode, setDisplayMode] = useState<"auto" | "pc" | "mobile">(
     "auto"
   );
@@ -227,6 +229,7 @@ function ArchiveApp({
             )
           : [result.resource, ...prev]
       );
+      if (!existing) setCurrentPage(1);
       if (result.warning) setActionError(result.warning);
       setShowModal(false);
       resetForm();
@@ -454,7 +457,10 @@ function ArchiveApp({
               : item
         )
       );
-      if (selectedCategory === target.name) setSelectedCategory("전체");
+      if (selectedCategory === target.name) {
+        setSelectedCategory("전체");
+        setCurrentPage(1);
+      }
       if (category === target.name) {
         setCategory(fallbackCategory?.name || "");
       }
@@ -519,6 +525,21 @@ function ArchiveApp({
         return newestFirst;
     }
   });
+  const pageCount = Math.ceil(sortedResources.length / RESOURCES_PER_PAGE);
+  const displayedPage = Math.min(currentPage, Math.max(pageCount, 1));
+  const paginatedResources = sortedResources.slice(
+    (displayedPage - 1) * RESOURCES_PER_PAGE,
+    displayedPage * RESOURCES_PER_PAGE
+  );
+  const pageWindowStart = Math.max(
+    1,
+    Math.min(displayedPage - 2, pageCount - 4)
+  );
+  const pageWindowEnd = Math.min(pageCount, pageWindowStart + 4);
+  const pageNumbers = Array.from(
+    { length: Math.max(0, pageWindowEnd - pageWindowStart + 1) },
+    (_, index) => pageWindowStart + index
+  );
   const categoryResourceCounts = new Map<string, number>();
   for (const resource of resources) {
     categoryResourceCounts.set(
@@ -601,6 +622,7 @@ function ArchiveApp({
               setShowFavorites(false);
               setShowTrash(false);
               setSelectedCategory("전체");
+              setCurrentPage(1);
             }}
           >
             <LayoutGrid size={18} />
@@ -615,6 +637,7 @@ function ArchiveApp({
             onClick={() => {
               setShowFavorites(true);
               setShowTrash(false);
+              setCurrentPage(1);
             }}
           >
             <Heart size={18} />
@@ -627,6 +650,7 @@ function ArchiveApp({
               setShowFavorites(false);
               setShowTrash(true);
               setSelectedCategory("전체");
+              setCurrentPage(1);
             }}
           >
             <Trash2 size={18} />
@@ -661,6 +685,7 @@ function ArchiveApp({
                     setSelectedCategory(item.name);
                     setShowFavorites(false);
                     setShowTrash(false);
+                    setCurrentPage(1);
                   }}
                 >
                   <Folder size={17} />
@@ -831,7 +856,10 @@ function ArchiveApp({
                   : "자료 제목이나 내용을 검색하세요."
               }
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
             />
           </div>
 
@@ -855,6 +883,7 @@ function ArchiveApp({
                     value === "favorites"
                   ) {
                     setSortOption(value);
+                    setCurrentPage(1);
                   }
                 }}
               >
@@ -886,7 +915,7 @@ function ArchiveApp({
             </div>
           ) : (
             <div className="resource-grid">
-              {sortedResources.map((resource) => (
+              {paginatedResources.map((resource) => (
                 <article className="resource-card" key={resource.id}>
                   {resource.image && (
                     <img
@@ -994,6 +1023,72 @@ function ArchiveApp({
                 </article>
               ))}
             </div>
+          )}
+
+          {pageCount > 1 && (
+            <nav className="pagination" aria-label="자료 페이지 선택">
+              <button
+                type="button"
+                aria-label="이전 페이지"
+                disabled={displayedPage === 1}
+                onClick={() => setCurrentPage(displayedPage - 1)}
+              >
+                이전
+              </button>
+              {pageWindowStart > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="페이지 1"
+                    onClick={() => setCurrentPage(1)}
+                  >
+                    1
+                  </button>
+                  {pageWindowStart > 2 && (
+                    <span className="pagination-ellipsis" aria-hidden="true">
+                      …
+                    </span>
+                  )}
+                </>
+              )}
+              {pageNumbers.map((pageNumber) => (
+                <button
+                  type="button"
+                  key={pageNumber}
+                  aria-label={`페이지 ${pageNumber}`}
+                  aria-current={
+                    pageNumber === displayedPage ? "page" : undefined
+                  }
+                  onClick={() => setCurrentPage(pageNumber)}
+                >
+                  {pageNumber}
+                </button>
+              ))}
+              {pageWindowEnd < pageCount && (
+                <>
+                  {pageWindowEnd < pageCount - 1 && (
+                    <span className="pagination-ellipsis" aria-hidden="true">
+                      …
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`페이지 ${pageCount}`}
+                    onClick={() => setCurrentPage(pageCount)}
+                  >
+                    {pageCount}
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                aria-label="다음 페이지"
+                disabled={displayedPage === pageCount}
+                onClick={() => setCurrentPage(displayedPage + 1)}
+              >
+                다음
+              </button>
+            </nav>
           )}
         </section>
       </main>

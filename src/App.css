@@ -360,6 +360,53 @@ button {
   gap: 20px;
 }
 
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 30px auto 0;
+}
+
+.pagination button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #e7e8e2;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #62665e;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pagination button:not(:disabled):hover {
+  border-color: #b7c5b4;
+  background: #f1f4ef;
+  color: #435e45;
+}
+
+.pagination button[aria-current="page"] {
+  border-color: #657b68;
+  background: #657b68;
+  color: #ffffff;
+}
+
+.pagination button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.pagination-ellipsis {
+  padding: 0 2px;
+  color: #8c8e87;
+  font-size: 14px;
+}
+
 .resource-card {
   min-width: 0;
   overflow: hidden;
@@ -1568,6 +1615,28 @@ button {
 :root[data-theme="dark"] .card-actions button,
 :root[data-theme="dark"] .cancel-button {
   background: #303630;
+}
+
+:root[data-theme="dark"] .pagination button {
+  border-color: #3a433b;
+  background: #252b26;
+  color: #c2c9c0;
+}
+
+:root[data-theme="dark"] .pagination button:not(:disabled):hover {
+  border-color: #59695a;
+  background: #303a31;
+  color: #e7eee6;
+}
+
+:root[data-theme="dark"] .pagination button[aria-current="page"] {
+  border-color: #657b68;
+  background: #657b68;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .pagination-ellipsis {
+  color: #a0aaa0;
 }
 
 :root[data-theme="dark"] .card-actions button:hover,
