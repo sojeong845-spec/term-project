@@ -35,6 +35,8 @@ import {
 import type { Resource } from "./types";
 import "./App.css";
 
+type ResourceSortOption = "newest" | "oldest" | "title" | "favorites";
+
 function ArchiveApp({
   user,
   onSignOut,
@@ -63,6 +65,8 @@ function ArchiveApp({
     useState<MigrationProgress | null>(null);
   const [selectedCategory, setSelectedCategory] = useState("전체");
   const [searchTerm, setSearchTerm] = useState("");
+  const [sortOption, setSortOption] =
+    useState<ResourceSortOption>("newest");
   const [showFavorites, setShowFavorites] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -407,6 +411,28 @@ function ArchiveApp({
 
     return matchesCategory && matchesFavorite && matchesSearch;
   });
+  const sortedResources = [...filteredResources].sort((a, b) => {
+    const newestFirst =
+      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+
+    switch (sortOption) {
+      case "oldest":
+        return -newestFirst;
+      case "title":
+        return a.title.localeCompare(b.title, "ko", { sensitivity: "base" });
+      case "favorites":
+        return Number(b.favorite) - Number(a.favorite) || newestFirst;
+      case "newest":
+        return newestFirst;
+    }
+  });
+  const categoryResourceCounts = new Map<string, number>();
+  for (const resource of resources) {
+    categoryResourceCounts.set(
+      resource.categoryId,
+      (categoryResourceCounts.get(resource.categoryId) || 0) + 1
+    );
+  }
 
   const getTypeIcon = (resourceType: string) => {
     if (resourceType === "LINK") return <LinkIcon size={16} />;
@@ -478,7 +504,8 @@ function ArchiveApp({
             }}
           >
             <LayoutGrid size={18} />
-            <span>전체 자료</span>
+            <span className="sidebar-menu-label">전체 자료</span>
+            <span className="category-count">{resources.length}</span>
           </button>
 
           <button
@@ -516,7 +543,10 @@ function ArchiveApp({
                   }}
                 >
                   <Folder size={17} />
-                  <span>{item.name}</span>
+                  <span className="sidebar-menu-label">{item.name}</span>
+                  <span className="category-count">
+                    {categoryResourceCounts.get(item.id) || 0}
+                  </span>
                 </button>
 
                 <div className="category-actions">
@@ -654,8 +684,33 @@ function ArchiveApp({
             />
           </div>
 
-          <div className="resource-count">
-            총 {filteredResources.length}개의 자료
+          <div className="resource-list-controls">
+            <div className="resource-count">
+              총 {filteredResources.length}개의 자료
+            </div>
+            <label className="sort-control">
+              <span>정렬</span>
+              <select
+                aria-label="자료 정렬"
+                value={sortOption}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (
+                    value === "newest" ||
+                    value === "oldest" ||
+                    value === "title" ||
+                    value === "favorites"
+                  ) {
+                    setSortOption(value);
+                  }
+                }}
+              >
+                <option value="newest">최신순</option>
+                <option value="oldest">오래된순</option>
+                <option value="title">제목순</option>
+                <option value="favorites">즐겨찾기순</option>
+              </select>
+            </label>
           </div>
 
           {filteredResources.length === 0 ? (
@@ -672,7 +727,7 @@ function ArchiveApp({
             </div>
           ) : (
             <div className="resource-grid">
-              {filteredResources.map((resource) => (
+              {sortedResources.map((resource) => (
                 <article className="resource-card" key={resource.id}>
                   {resource.image && (
                     <img

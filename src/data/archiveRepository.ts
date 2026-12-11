@@ -13,6 +13,7 @@ export interface ArchiveCategory {
 
 export interface ArchiveResource extends Resource {
   categoryId: string;
+  createdAt: string;
   imagePath: string | null;
 }
 
@@ -448,6 +449,7 @@ export async function loadArchive(userId: string): Promise<ArchiveSnapshot> {
       url: resource.url,
       category: categoryById.get(resource.category_id)!.name,
       categoryId: resource.category_id,
+      createdAt: resource.created_at,
       type: resource.type,
       favorite: resource.favorite,
       imagePath: resource.image_path,
@@ -667,6 +669,7 @@ export async function saveResource(
         url: data.url,
         category: category.name,
         categoryId: data.category_id,
+        createdAt: data.created_at,
         type: data.type,
         favorite: data.favorite,
         imagePath: data.image_path,
