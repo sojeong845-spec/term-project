@@ -1172,6 +1172,28 @@ button {
   transition: background 0.2s, border-color 0.2s, color 0.2s;
 }
 
+.display-mode-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #777873;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.display-mode-control select {
+  height: 42px;
+  min-width: 88px;
+  padding: 0 10px;
+  border: 1px solid #e7e8e2;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #5e625a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .theme-toggle:hover {
   border-color: #d7ddd2;
   background: #f4f5f1;
@@ -1208,9 +1230,181 @@ button {
     display: none;
   }
 
+  .display-mode-control span {
+    display: none;
+  }
+
+  .display-mode-control select {
+    height: 40px;
+    min-width: 78px;
+    padding: 0 6px;
+  }
+
   .auth-theme-toggle {
     top: 12px;
     right: 12px;
+  }
+}
+
+.app.app-layout-pc {
+  min-width: 900px;
+  flex-direction: row;
+}
+
+.app.app-layout-pc .sidebar {
+  width: 250px;
+  min-width: 250px;
+  min-height: 100vh;
+  padding: 30px 18px;
+  border-right: 1px solid #eeeeeb;
+  border-bottom: 0;
+}
+
+.app.app-layout-pc .logo {
+  padding: 5px 10px 40px;
+  font-size: 21px;
+}
+
+.app.app-layout-pc .sidebar-section {
+  margin-bottom: 35px;
+}
+
+.app.app-layout-pc .category-row {
+  display: flex;
+  width: auto;
+}
+
+.app.app-layout-pc .category-select {
+  width: 100%;
+}
+
+.app.app-layout-pc .category-actions {
+  opacity: 0;
+}
+
+.app.app-layout-pc .category-row:hover .category-actions {
+  opacity: 1;
+}
+
+.app.app-layout-pc .main-content {
+  width: auto;
+}
+
+.app.app-layout-pc .topbar {
+  height: 76px;
+  padding: 0 30px;
+}
+
+.app.app-layout-pc .content-area {
+  max-width: 1250px;
+  padding: 40px 30px;
+}
+
+.app.app-layout-pc .page-heading h1 {
+  font-size: 32px;
+}
+
+.app.app-layout-pc .resource-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.app.app-layout-pc .topbar-actions .theme-toggle {
+  width: auto;
+  min-width: 0;
+  padding: 0 12px;
+}
+
+.app.app-layout-pc .topbar-actions .theme-toggle span {
+  display: inline;
+}
+
+.app.app-layout-mobile {
+  width: 100%;
+  max-width: 480px;
+  min-height: 100vh;
+  margin: 0 auto;
+  flex-direction: column;
+}
+
+.app.app-layout-mobile .sidebar {
+  width: 100%;
+  min-width: 0;
+  min-height: auto;
+  padding: 15px;
+  border-right: 0;
+  border-bottom: 1px solid #eeeeeb;
+}
+
+.app.app-layout-mobile .logo {
+  padding: 0 5px 15px;
+  font-size: 17px;
+}
+
+.app.app-layout-mobile .sidebar-section {
+  margin-bottom: 12px;
+}
+
+.app.app-layout-mobile .category-row {
+  display: inline-flex;
+  width: auto;
+}
+
+.app.app-layout-mobile .category-select {
+  width: auto;
+}
+
+.app.app-layout-mobile .category-actions {
+  opacity: 1;
+}
+
+.app.app-layout-mobile .account-panel {
+  margin-top: 12px;
+  padding-top: 13px;
+}
+
+.app.app-layout-mobile .main-content {
+  width: 100%;
+}
+
+.app.app-layout-mobile .topbar {
+  height: 65px;
+  padding: 0 18px;
+}
+
+.app.app-layout-mobile .content-area {
+  padding: 30px 18px;
+}
+
+.app.app-layout-mobile .page-heading h1 {
+  font-size: 23px;
+}
+
+.app.app-layout-mobile .resource-grid {
+  grid-template-columns: 1fr;
+}
+
+.app.app-layout-mobile .topbar-actions {
+  gap: 7px;
+}
+
+.app.app-layout-mobile .topbar-actions .theme-toggle {
+  width: 40px;
+  min-width: 40px;
+  padding: 0;
+}
+
+.app.app-layout-mobile .display-mode-control span {
+  display: none;
+}
+
+.app.app-layout-mobile .display-mode-control select {
+  min-width: 78px;
+  padding: 0 6px;
+}
+
+@media (max-width: 1100px) {
+  .app.app-layout-pc .resource-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1435,6 +1629,12 @@ button {
 }
 
 :root[data-theme="dark"] .theme-toggle {
+  border-color: #3a433b;
+  background: #252b26;
+  color: #d0d8cf;
+}
+
+:root[data-theme="dark"] .display-mode-control select {
   border-color: #3a433b;
   background: #252b26;
   color: #d0d8cf;

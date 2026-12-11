@@ -67,6 +67,9 @@ function ArchiveApp({
   const [searchTerm, setSearchTerm] = useState("");
   const [sortOption, setSortOption] =
     useState<ResourceSortOption>("newest");
+  const [displayMode, setDisplayMode] = useState<"auto" | "pc" | "mobile">(
+    "auto"
+  );
   const [showFavorites, setShowFavorites] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -486,7 +489,11 @@ function ArchiveApp({
   }
 
   return (
-    <div className="app">
+    <div
+      className={
+        displayMode === "auto" ? "app" : `app app-layout-${displayMode}`
+      }
+    >
       <aside className="sidebar">
         <div className="logo">
           <div className="logo-icon">M</div>
@@ -583,6 +590,23 @@ function ArchiveApp({
         <header className="topbar">
           <div className="breadcrumb">내 자료 보관함</div>
           <div className="topbar-actions">
+            <label className="display-mode-control">
+              <span>화면</span>
+              <select
+                aria-label="화면 모드"
+                value={displayMode}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === "auto" || value === "pc" || value === "mobile") {
+                    setDisplayMode(value);
+                  }
+                }}
+              >
+                <option value="auto">자동</option>
+                <option value="pc">PC</option>
+                <option value="mobile">모바일</option>
+              </select>
+            </label>
             <ThemeToggle theme={theme} onToggle={onToggleTheme} />
             <button className="add-button" onClick={openAddModal}>
               <Plus size={18} />
