@@ -33,9 +33,12 @@
 3. Vite 개발 서버를 재시작합니다. Netlify 배포 시에는 같은 두 변수를 사이트의
    환경변수 설정에 추가하고 새 배포를 실행합니다.
 4. Supabase의 **Authentication → URL Configuration**에서 로컬 주소
-   `http://localhost:5173`과 실제 배포 URL을 Site URL/Redirect URLs에 설정합니다.
-   실제 배포 주소는 Netlify에서 발급된 값으로 입력합니다.
-5. **Authentication → Providers → Email**에서 이메일 인증 설정을 확인합니다.
+   `http://localhost:5173`과 배포 주소 `https://moamoa-app.netlify.app`을
+   Site URL/Redirect URLs에 설정합니다.
+5. 앱은 Vite 개발 모드에서 `http://localhost:5173`을 이메일 인증 리디렉션 주소로
+   사용하며, Netlify 프로덕션 빌드에서는 `https://moamoa-app.netlify.app`을
+   사용합니다.
+6. **Authentication → Providers → Email**에서 이메일 인증 설정을 확인합니다.
    인증이 켜져 있으면 회원가입 후 이메일 확인을 마쳐야 로그인할 수 있습니다.
 
 `.env.local`은 Git에 추가하지 마세요. 브라우저에 넣을 수 있는 키는 공개용

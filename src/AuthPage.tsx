@@ -5,6 +5,10 @@ import ThemeToggle, { type Theme } from "./ThemeToggle";
 
 type AuthMode = "login" | "signup";
 
+const emailRedirectTo = import.meta.env.DEV
+  ? "http://localhost:5173"
+  : "https://moamoa-app.netlify.app";
+
 function AuthPage({
   initialError,
   theme,
@@ -34,6 +38,9 @@ function AuthPage({
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
+          options: {
+            emailRedirectTo,
+          },
         });
         if (error) throw error;
 
