@@ -9,6 +9,10 @@ export interface Resource {
   favorite: boolean;
   image?: string;
   imagePath?: string | null;
+  documentName?: string | null;
+  documentExtension?: string | null;
+  documentSize?: number | null;
+  documentPath?: string | null;
 }
 
 export const initialResources: Resource[] = [

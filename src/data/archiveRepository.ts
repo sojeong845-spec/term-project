@@ -16,6 +16,10 @@ export interface ArchiveResource extends Resource {
   createdAt: string;
   deletedAt: string | null;
   imagePath: string | null;
+  documentName: string | null;
+  documentExtension: string | null;
+  documentSize: number | null;
+  documentPath: string | null;
 }
 
 export interface ArchiveSnapshot {
@@ -60,7 +64,9 @@ const CATEGORY_KEY = "moamoa-categories";
 const MIGRATION_KEY = "moamoa-local-migration-v1";
 const MIGRATION_LOCK_KEY = "moamoa-local-migration-lock-v1";
 const IMAGE_BUCKET = "resource-images";
+const DOCUMENT_BUCKET = "resource-documents";
 const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+const DOCUMENT_MAX_BYTES = 20 * 1024 * 1024;
 const SIGNED_URL_SECONDS = 60 * 60;
 export const TRASH_RETENTION_DAYS = 7;
 const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
@@ -95,6 +101,31 @@ interface MigrationLock {
   token: string;
   expiresAt: number;
 }
+
+const DOCUMENT_EXTENSIONS = new Set([
+  "pdf",
+  "ppt",
+  "pptx",
+  "doc",
+  "docx",
+  "hwp",
+  "hwpx",
+]);
+
+const DOCUMENT_MIME_TYPES = new Set([
+  "application/pdf",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/x-hwp",
+  "application/vnd.hancom.hwp",
+  "application/vnd.hancom.hwp+zip",
+  "application/hwp",
+  "application/haansoft-hwp",
+  "application/zip",
+  "application/octet-stream",
+]);
 
 function getClient() {
   if (!supabase) {
@@ -478,6 +509,10 @@ export async function loadArchive(userId: string): Promise<ArchiveSnapshot> {
       image: resource.image_path
         ? signedResult.signedUrls.get(resource.image_path)
         : "",
+      documentName: resource.document_name,
+      documentExtension: resource.document_extension,
+      documentSize: resource.document_size,
+      documentPath: resource.document_path,
     })),
     trashResources: trashRows.map((resource) => ({
       id: resource.id,
@@ -494,6 +529,10 @@ export async function loadArchive(userId: string): Promise<ArchiveSnapshot> {
       image: resource.image_path
         ? signedResult.signedUrls.get(resource.image_path)
         : "",
+      documentName: resource.document_name,
+      documentExtension: resource.document_extension,
+      documentSize: resource.document_size,
+      documentPath: resource.document_path,
     })),
     migrationStatus,
     imageWarnings: [...cleanupWarnings, ...signedResult.warnings],
@@ -600,15 +639,62 @@ async function uploadResourceImage(
   return path;
 }
 
-async function removeImage(path: string) {
+function getDocumentExtension(fileName: string) {
+  const extension = fileName.split(".").pop()?.toLowerCase() || "";
+  return DOCUMENT_EXTENSIONS.has(extension) ? extension : null;
+}
+
+async function uploadResourceDocument(
+  userId: string,
+  resourceId: string,
+  file: File
+): Promise<string> {
+  const extension = getDocumentExtension(file.name);
+  if (!extension) {
+    throw new Error(
+      "PDF, PPT/PPTX, DOC/DOCX, HWP/HWPX 파일만 업로드할 수 있습니다."
+    );
+  }
+  if (file.size > DOCUMENT_MAX_BYTES) {
+    throw new Error("문서 파일은 20MB 이하만 업로드할 수 있습니다.");
+  }
+  if (
+    file.type &&
+    file.type !== "application/octet-stream" &&
+    !DOCUMENT_MIME_TYPES.has(file.type.toLowerCase())
+  ) {
+    throw new Error("지원하지 않는 문서 형식입니다.");
+  }
+
+  const path = `${userId}/${resourceId}/${crypto.randomUUID()}.${extension}`;
+  const { error } = await getClient()
+    .storage.from(DOCUMENT_BUCKET)
+    .upload(path, file, {
+      cacheControl: "3600",
+      contentType: file.type || "application/octet-stream",
+      upsert: false,
+    });
+  throwIfError(error);
+  return path;
+}
+
+async function removeStorageObject(bucket: string, path: string) {
   try {
     const { error } = await getClient()
-      .storage.from(IMAGE_BUCKET)
+      .storage.from(bucket)
       .remove([path]);
     return error?.message || null;
   } catch (error) {
     return error instanceof Error ? error.message : "Storage 요청에 실패했습니다.";
   }
+}
+
+async function removeImage(path: string) {
+  return removeStorageObject(IMAGE_BUCKET, path);
+}
+
+async function removeDocument(path: string) {
+  return removeStorageObject(DOCUMENT_BUCKET, path);
 }
 
 export async function saveResource(
@@ -617,7 +703,9 @@ export async function saveResource(
   categories: ArchiveCategory[],
   existing: ArchiveResource | null,
   selectedImage: File | null,
-  removeExistingImage: boolean
+  removeExistingImage: boolean,
+  selectedDocument: File | null,
+  removeExistingDocument: boolean
 ): Promise<{ resource: ArchiveResource; warning: string | null }> {
   const client = getClient();
   const category = categories.find((item) => item.name === input.category);
@@ -625,8 +713,18 @@ export async function saveResource(
 
   const resourceId = existing?.id || crypto.randomUUID();
   const oldImagePath = existing?.imagePath || null;
+  const oldDocumentPath = existing?.documentPath || null;
   let imagePath = removeExistingImage ? null : oldImagePath;
+  let documentPath = removeExistingDocument ? null : oldDocumentPath;
+  let documentName = removeExistingDocument ? null : existing?.documentName || null;
+  let documentExtension = removeExistingDocument
+    ? null
+    : existing?.documentExtension || null;
+  let documentSize = removeExistingDocument
+    ? null
+    : existing?.documentSize || null;
   let uploadedPath: string | null = null;
+  let uploadedDocumentPath: string | null = null;
   let databaseRequestFinished = false;
   let writeCommitted = false;
 
@@ -634,6 +732,17 @@ export async function saveResource(
     if (selectedImage) {
       uploadedPath = await uploadResourceImage(userId, resourceId, selectedImage);
       imagePath = uploadedPath;
+    }
+    if (selectedDocument) {
+      uploadedDocumentPath = await uploadResourceDocument(
+        userId,
+        resourceId,
+        selectedDocument
+      );
+      documentPath = uploadedDocumentPath;
+      documentName = selectedDocument.name;
+      documentExtension = getDocumentExtension(selectedDocument.name);
+      documentSize = selectedDocument.size;
     }
 
     const values = {
@@ -644,6 +753,10 @@ export async function saveResource(
       url: input.url.trim(),
       type: input.type,
       image_path: imagePath,
+      document_name: documentName,
+      document_extension: documentExtension,
+      document_size: documentSize,
+      document_path: documentPath,
       updated_at: new Date().toISOString(),
     };
 
@@ -685,6 +798,17 @@ export async function saveResource(
         warning = `자료는 저장했지만 이전 이미지 정리에 실패했습니다: ${cleanupError}`;
       }
     }
+    if (oldDocumentPath && oldDocumentPath !== documentPath) {
+      const cleanupError = await removeDocument(oldDocumentPath);
+      if (cleanupError) {
+        warning = [
+          warning,
+          `자료는 저장했지만 이전 문서 정리에 실패했습니다: ${cleanupError}`,
+        ]
+          .filter(Boolean)
+          .join(" ");
+      }
+    }
 
     let signedImage = "";
     if (data.image_path) {
@@ -713,21 +837,44 @@ export async function saveResource(
         favorite: data.favorite,
         imagePath: data.image_path,
         image: signedImage,
+        documentName: data.document_name,
+        documentExtension: data.document_extension,
+        documentSize: data.document_size,
+        documentPath: data.document_path,
       },
       warning,
     };
   } catch (error) {
+    const baseMessage =
+      error instanceof Error
+        ? error.message
+        : "자료 저장에 실패했습니다.";
+    const cleanupErrors: string[] = [];
+
     if (uploadedPath && databaseRequestFinished && !writeCommitted) {
       const cleanupError = await removeImage(uploadedPath);
       if (cleanupError) {
-        throw new Error(
-          `${error instanceof Error ? error.message : "자료 저장에 실패했습니다."} 업로드한 임시 이미지 정리에도 실패했습니다: ${cleanupError}`
-        );
+        cleanupErrors.push(`임시 이미지 정리 실패: ${cleanupError}`);
       }
+    }
+    if (uploadedDocumentPath && databaseRequestFinished && !writeCommitted) {
+      const cleanupError = await removeDocument(uploadedDocumentPath);
+      if (cleanupError) {
+        cleanupErrors.push(`임시 문서 정리 실패: ${cleanupError}`);
+      }
+    }
+
+    if (cleanupErrors.length) {
+      throw new Error(`${baseMessage} ${cleanupErrors.join(" ")}`);
     }
     if (uploadedPath && !databaseRequestFinished) {
       throw new Error(
-        `${error instanceof Error ? error.message : "자료 저장 결과를 확인하지 못했습니다."} 서버 반영 여부를 확인할 수 없어 업로드 이미지는 안전을 위해 유지했습니다. 자료 목록을 새로고침해 확인해 주세요.`
+        `${baseMessage} 서버 반영 여부를 확인할 수 없어 업로드 이미지는 안전을 위해 유지했습니다. 자료 목록을 새로고침해 확인해 주세요.`
+      );
+    }
+    if (uploadedDocumentPath && !databaseRequestFinished) {
+      throw new Error(
+        `${baseMessage} 서버 반영 여부를 확인할 수 없어 업로드 문서는 안전을 위해 유지했습니다. 자료 목록을 새로고침해 확인해 주세요.`
       );
     }
     throw error;
@@ -802,16 +949,59 @@ export async function permanentlyDeleteResource(
     .eq("id", id)
     .eq("user_id", userId)
     .not("deleted_at", "is", null)
-    .select("image_path")
+    .select("image_path, document_path")
     .single();
   throwIfError(error);
   const deletedResource = requireData(data, "영구 삭제할 자료를 찾지 못했습니다.");
 
-  if (!deletedResource.image_path) return null;
-  const cleanupError = await removeImage(deletedResource.image_path);
-  return cleanupError
-    ? `자료는 영구 삭제했지만 Storage 이미지 정리에 실패했습니다: ${cleanupError}`
+  const warnings: string[] = [];
+  if (deletedResource.image_path) {
+    const cleanupError = await removeImage(deletedResource.image_path);
+    if (cleanupError) {
+      warnings.push(`Storage 이미지 정리에 실패했습니다: ${cleanupError}`);
+    }
+  }
+  if (deletedResource.document_path) {
+    const cleanupError = await removeDocument(deletedResource.document_path);
+    if (cleanupError) {
+      warnings.push(`Storage 문서 정리에 실패했습니다: ${cleanupError}`);
+    }
+  }
+  return warnings.length
+    ? `자료는 영구 삭제했지만 ${warnings.join(" ")}`
     : null;
+}
+
+export async function downloadResourceDocument(
+  userId: string,
+  resource: ArchiveResource
+): Promise<void> {
+  if (!resource.documentPath) {
+    throw new Error("다운로드할 문서가 없습니다.");
+  }
+  if (!resource.documentPath.startsWith(`${userId}/`)) {
+    throw new Error("현재 사용자 소유의 문서가 아닙니다.");
+  }
+
+  const { data, error } = await getClient()
+    .storage.from(DOCUMENT_BUCKET)
+    .createSignedUrl(resource.documentPath, SIGNED_URL_SECONDS, {
+      download: resource.documentName || true,
+    });
+  throwIfError(error);
+  const signedUrl = requireData(
+    data?.signedUrl || null,
+    "문서 다운로드 주소를 만들지 못했습니다."
+  );
+
+  const anchor = window.document.createElement("a");
+  anchor.href = signedUrl;
+  anchor.target = "_blank";
+  anchor.rel = "noopener noreferrer";
+  anchor.download = resource.documentName || "document";
+  window.document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
 }
 
 async function purgeExpiredTrash(userId: string): Promise<string[]> {

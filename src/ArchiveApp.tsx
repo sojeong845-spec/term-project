@@ -10,6 +10,8 @@ import {
   ImagePlus,
   Link as LinkIcon,
   FileText,
+  FileUp,
+  Download,
   Lightbulb,
   Folder,
   LayoutGrid,
@@ -22,6 +24,7 @@ import {
   createCategory,
   deleteCategory as deleteCategoryFromDatabase,
   deleteResource,
+  downloadResourceDocument,
   inspectLegacyMigration,
   loadArchive,
   migrateLegacyData,
@@ -41,6 +44,12 @@ import "./App.css";
 
 type ResourceSortOption = "newest" | "oldest" | "title" | "favorites";
 const RESOURCES_PER_PAGE = 9;
+
+function formatFileSize(size: number) {
+  if (size < 1024) return `${size}B`;
+  if (size < 1024 * 1024) return `${Math.ceil(size / 1024)}KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)}MB`;
+}
 
 function ArchiveApp({
   user,
@@ -91,6 +100,12 @@ function ArchiveApp({
   const [image, setImage] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [removeExistingImage, setRemoveExistingImage] = useState(false);
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [documentName, setDocumentName] = useState("");
+  const [documentExtension, setDocumentExtension] = useState("");
+  const [documentSize, setDocumentSize] = useState(0);
+  const [removeExistingDocument, setRemoveExistingDocument] =
+    useState(false);
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -142,6 +157,11 @@ function ArchiveApp({
     setImage("");
     setImageFile(null);
     setRemoveExistingImage(false);
+    setDocumentFile(null);
+    setDocumentName("");
+    setDocumentExtension("");
+    setDocumentSize(0);
+    setRemoveExistingDocument(false);
     setEditingId(null);
   };
 
@@ -165,6 +185,11 @@ function ArchiveApp({
     setImage(resource.image || "");
     setImageFile(null);
     setRemoveExistingImage(false);
+    setDocumentFile(null);
+    setDocumentName(resource.documentName || "");
+    setDocumentExtension(resource.documentExtension || "");
+    setDocumentSize(resource.documentSize || 0);
+    setRemoveExistingDocument(false);
     setShowModal(true);
   };
 
@@ -188,6 +213,37 @@ function ArchiveApp({
     setImage(URL.createObjectURL(file));
     setImageFile(file);
     setRemoveExistingImage(false);
+    event.target.value = "";
+  };
+
+  const handleDocumentChange = (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const extension = file.name.split(".").pop()?.toLowerCase() || "";
+    if (
+      !["pdf", "ppt", "pptx", "doc", "docx", "hwp", "hwpx"].includes(
+        extension
+      )
+    ) {
+      alert(
+        "PDF, PPT/PPTX, DOC/DOCX, HWP/HWPX 파일만 업로드할 수 있습니다."
+      );
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      alert("문서 파일은 20MB 이하만 업로드할 수 있습니다.");
+      return;
+    }
+
+    setDocumentFile(file);
+    setDocumentName(file.name);
+    setDocumentExtension(extension);
+    setDocumentSize(file.size);
+    setRemoveExistingDocument(false);
+    setType("DOCUMENT");
     event.target.value = "";
   };
 
@@ -219,7 +275,9 @@ function ArchiveApp({
         categories,
         existing,
         imageFile,
-        removeExistingImage
+        removeExistingImage,
+        documentFile,
+        removeExistingDocument
       );
 
       setResources((prev) =>
@@ -315,6 +373,23 @@ function ArchiveApp({
         error instanceof Error
           ? error.message
           : "자료를 영구 삭제하지 못했습니다."
+      );
+    }
+  };
+
+  const handleDocumentDownload = async (
+    resource: ArchiveResource
+  ) => {
+    setActionError("");
+    setActionNotice("");
+    try {
+      await downloadResourceDocument(user.id, resource);
+      setActionNotice(`"${resource.documentName}" 문서 다운로드를 시작했습니다.`);
+    } catch (error) {
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "문서를 다운로드하지 못했습니다."
       );
     }
   };
@@ -957,6 +1032,32 @@ function ArchiveApp({
                     </span>
                     <h3>{resource.title}</h3>
                     <p>{resource.description || "설명이 없습니다."}</p>
+                    {resource.documentPath && resource.documentName && (
+                      <div className="document-file">
+                        <FileText size={18} />
+                        <div className="document-file-info">
+                          <span className="document-file-name">
+                            {resource.documentName}
+                          </span>
+                          <span className="document-file-meta">
+                            {resource.documentExtension?.toUpperCase() || "DOC"} ·{" "}
+                            {formatFileSize(resource.documentSize || 0)}
+                          </span>
+                        </div>
+                        {!showTrash && (
+                          <button
+                            type="button"
+                            className="document-download-button"
+                            onClick={() =>
+                              void handleDocumentDownload(resource)
+                            }
+                            title="문서 다운로드"
+                          >
+                            <Download size={15} />
+                          </button>
+                        )}
+                      </div>
+                    )}
                     {showTrash && resource.deletedAt && (
                       <p className="trash-expiry">
                         삭제됨{" "}
@@ -1202,6 +1303,54 @@ function ArchiveApp({
                     >
                       <X size={16} />
                       이미지 삭제
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="document-upload-section">
+                <label>문서 파일 첨부</label>
+
+                <label className="document-upload-button">
+                  <FileUp size={18} />
+                  문서 선택
+                  <input
+                    type="file"
+                    accept=".pdf,.ppt,.pptx,.doc,.docx,.hwp,.hwpx"
+                    onChange={handleDocumentChange}
+                    hidden
+                  />
+                </label>
+
+                <p className="image-help">
+                  PDF, PPT/PPTX, DOC/DOCX, HWP/HWPX · 최대 20MB
+                </p>
+
+                {documentName && (
+                  <div className="document-file-preview">
+                    <FileText size={20} />
+                    <div className="document-file-info">
+                      <span className="document-file-name">
+                        {documentName}
+                      </span>
+                      <span className="document-file-meta">
+                        {documentExtension.toUpperCase()} ·{" "}
+                        {formatFileSize(documentSize)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="document-remove-button"
+                      onClick={() => {
+                        setDocumentFile(null);
+                        setDocumentName("");
+                        setDocumentExtension("");
+                        setDocumentSize(0);
+                        setRemoveExistingDocument(true);
+                      }}
+                    >
+                      <X size={15} />
+                      삭제
                     </button>
                   </div>
                 )}

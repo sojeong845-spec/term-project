@@ -70,6 +70,35 @@ anon/publishable key뿐입니다. `service_role` 키는 어떤 `VITE_` 변수에
 을 실행한 뒤 앱을 다시 불러오세요. 기존 자료는 `deleted_at = null` 상태로
 유지되며, 기존 사용자별 RLS 정책은 변경하지 않습니다.
 
+## 문서 파일 업로드
+
+PDF, PPT/PPTX, DOC/DOCX, HWP/HWPX 문서는 별도 비공개 버킷
+`resource-documents`에 저장됩니다. 각 자료 행에는 원본 파일명, 확장자, 파일
+크기, Storage 경로가 저장되며, 로그인한 사용자의 `user_id` 폴더와 RLS 정책으로
+본인 파일만 조회·다운로드할 수 있습니다.
+
+기존 Supabase 프로젝트에 문서 업로드를 적용하려면 **SQL Editor에서**
+[`supabase/migrations/20261215000100_add_resource_documents.sql`](./supabase/migrations/20261215000100_add_resource_documents.sql)
+을 한 번 실행하세요. 이 파일은 기존 `resources` 행과 이미지 버킷을 변경하지
+않고, 문서 컬럼과 비공개 문서 버킷/사용자별 Storage 정책만 추가합니다.
+
+문서 파일은 최대 20MB까지 업로드할 수 있습니다. 업로드가 완료된 뒤 자료 행
+저장에 실패하면 업로드한 임시 문서는 삭제하며, 자료를 영구 삭제하면 문서
+Storage 객체도 함께 삭제합니다.
+
+## Netlify 재배포
+
+Supabase SQL 실행 후 앱 코드를 Netlify에 배포합니다.
+
+1. Netlify의 **Deploys → Deploy site** 또는 Git 연동 저장소의 새 커밋 배포를
+   실행합니다.
+2. **Site configuration → Environment variables**에 기존
+   `VITE_SUPABASE_URL`과 `VITE_SUPABASE_ANON_KEY`가 그대로 있는지 확인합니다.
+3. 배포가 끝난 뒤 로그인하고 자료 추가 화면에서 문서 선택, 파일명 표시,
+   카테고리 저장, 다운로드를 확인합니다.
+
+`service_role` 키는 Netlify 환경변수와 브라우저 코드에 넣지 마세요.
+
 로그인 후 기존 브라우저 자료가 있으면 화면에서 이전 여부를 확인합니다. 이전은
 현재 로그인한 계정에만 적용됩니다. 기존 자료 ID를 `legacy_id`로 저장하고,
 반복 실행 때 기존 행과 Storage 객체를 대조합니다. 자료 필드, 카테고리,

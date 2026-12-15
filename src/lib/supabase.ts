@@ -35,6 +35,10 @@ export interface Database {
           type: string;
           favorite: boolean;
           image_path: string | null;
+          document_name: string | null;
+          document_extension: string | null;
+          document_size: number | null;
+          document_path: string | null;
           legacy_id: string | null;
           deleted_at: string | null;
           created_at: string;
@@ -50,6 +54,10 @@ export interface Database {
           type: string;
           favorite?: boolean;
           image_path?: string | null;
+          document_name?: string | null;
+          document_extension?: string | null;
+          document_size?: number | null;
+          document_path?: string | null;
           legacy_id?: string | null;
           deleted_at?: string | null;
           created_at?: string;
@@ -65,6 +73,10 @@ export interface Database {
           type?: string;
           favorite?: boolean;
           image_path?: string | null;
+          document_name?: string | null;
+          document_extension?: string | null;
+          document_size?: number | null;
+          document_path?: string | null;
           legacy_id?: string | null;
           deleted_at?: string | null;
           created_at?: string;

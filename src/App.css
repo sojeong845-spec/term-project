@@ -524,6 +524,60 @@ button {
   text-decoration: underline;
 }
 
+.document-file {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+  padding: 10px;
+  border: 1px solid #e8ebe4;
+  border-radius: 8px;
+  background: #f8f9f6;
+  color: #657b68;
+}
+
+.document-file-info {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.document-file-name {
+  overflow: hidden;
+  color: #55584f;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.document-file-meta {
+  color: #969790;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.document-download-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 7px;
+  background: #edf1eb;
+  color: #657b68;
+}
+
+.document-download-button:hover {
+  background: #dfe8dc;
+  color: #506c54;
+}
+
 .card-actions {
   display: flex;
   justify-content: flex-end;
@@ -686,14 +740,16 @@ button {
   line-height: 1.5;
 }
 
-.image-upload-section {
+.image-upload-section,
+.document-upload-section {
   display: flex;
   flex-direction: column;
   gap: 10px;
   margin-top: 10px;
 }
 
-.image-upload-button {
+.image-upload-button,
+.document-upload-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -709,8 +765,32 @@ button {
   cursor: pointer;
 }
 
-.image-upload-button:hover {
+.image-upload-button:hover,
+.document-upload-button:hover {
   background: #edf1eb;
+}
+
+.document-file-preview {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px;
+  border: 1px solid #e5e8e1;
+  border-radius: 8px;
+  background: #f8f9f6;
+  color: #657b68;
+}
+
+.document-remove-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 7px;
+  background: #fbefef;
+  color: #cb6262;
+  font-size: 11px;
 }
 
 .image-help {
@@ -1601,6 +1681,7 @@ button {
 :root[data-theme="dark"] .card-category,
 :root[data-theme="dark"] .empty-icon,
 :root[data-theme="dark"] .image-upload-button,
+:root[data-theme="dark"] .document-upload-button,
 :root[data-theme="dark"] .auth-env-example,
 :root[data-theme="dark"] .auth-notice {
   border-color: #3b473b;
@@ -1615,6 +1696,22 @@ button {
 :root[data-theme="dark"] .card-actions button,
 :root[data-theme="dark"] .cancel-button {
   background: #303630;
+}
+
+:root[data-theme="dark"] .document-file,
+:root[data-theme="dark"] .document-file-preview {
+  border-color: #3b473b;
+  background: #2b352c;
+  color: #bfd0be;
+}
+
+:root[data-theme="dark"] .document-file-name {
+  color: #dce5da;
+}
+
+:root[data-theme="dark"] .document-download-button {
+  background: #3a453b;
+  color: #bfd0be;
 }
 
 :root[data-theme="dark"] .pagination button {
@@ -1731,7 +1828,8 @@ button {
   color: #f0aaaa;
 }
 
-:root[data-theme="dark"] .image-upload-button:hover {
+:root[data-theme="dark"] .image-upload-button:hover,
+:root[data-theme="dark"] .document-upload-button:hover {
   background: #354336;
 }
 
